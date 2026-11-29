@@ -118,7 +118,10 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const origin = `http://127.0.0.1:${server.address().port}`
 
 const json = async (path, init) => {
-  const response = await fetch(`${origin}${base}${path}`, init)
+  // 写接口要求 x-dsh-mobile，正常面板会带；这里统一补上，负面用例单独用 fetch 构造。
+  const request =
+    init?.method === 'POST' ? { ...init, headers: { ...(init.headers ?? {}), 'x-dsh-mobile': '1' } } : init
+  const response = await fetch(`${origin}${base}${path}`, request)
   const body = await response.json()
   return { status: response.status, body }
 }
@@ -126,6 +129,17 @@ const json = async (path, init) => {
 try {
   // 未知路由
   assert.equal((await json('/nope')).status, 404)
+
+  // 浏览器侧防线：缺头的写请求、跨站请求都必须被拒
+  {
+    const noHeader = await fetch(`${origin}${base}/claim`, { method: 'POST', body: '{}' })
+    assert.equal(noHeader.status, 403, '缺 x-dsh-mobile 的写请求必须 403')
+    const crossSite = await fetch(`${origin}${base}/state`, { headers: { 'sec-fetch-site': 'cross-site' } })
+    assert.equal(crossSite.status, 403, '跨站请求必须 403')
+    const sameSite = await fetch(`${origin}${base}/state`, { headers: { 'sec-fetch-site': 'same-site' } })
+    assert.equal(sameSite.status, 403, '同站不同端口的请求也必须 403')
+    console.log('ok 跨站防线')
+  }
 
   // 设备状态
   const state = await json('/state')

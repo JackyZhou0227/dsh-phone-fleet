@@ -8,6 +8,34 @@ const requireFromPlugin = createRequire(import.meta.url)
 const MAX_BODY_BYTES = 1024 * 1024
 const SNAPSHOT_INTERVAL_MS = 1000
 
+// 写接口要求这个自定义头。自定义头必然触发 CORS 预检，而我们不回应 OPTIONS，
+// 所以跨站页面即使拿到了 URL 里的 token，也发不出写请求。
+const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+const WRITE_HEADER = 'x-dsh-mobile'
+
+/**
+ * 浏览器侧防线，与 Go 1.25 `http.CrossOriginProtection` 同一套思路。
+ * 这些路由不经过 DSH 的 connection 鉴权，URL 里的 token 是唯一的门；这里再挡一层跨站请求。
+ * - Sec-Fetch-Site：只有 same-origin / none 放行。同站不同端口（本地别的 dev server）算跨站，一并拒。
+ * - 老浏览器没有这个头时，退回对比 Origin 与 Host。
+ * - 什么头都不带的调用方（curl、脚本、离线断言）不是浏览器，放行。
+ * 返回拒绝原因，null 表示放行。
+ */
+export function crossSiteReason(headers = {}) {
+  const site = String(headers['sec-fetch-site'] ?? '').toLowerCase()
+  if (site) return site === 'same-origin' || site === 'none' ? null : `sec-fetch-site=${site}`
+  const origin = headers.origin
+  if (!origin) return null
+  let host
+  try {
+    host = new URL(origin).host.toLowerCase()
+  } catch {
+    return 'origin 无法解析'
+  }
+  const self = String(headers.host ?? '').toLowerCase()
+  return host === self ? null : `origin=${host} host=${self}`
+}
+
 // 插件图标：客户端标签页/引导卡片直接引用这个文件，避免把 path 数据抄进 client.js。
 let iconCache = null
 const ICON_PATH = fileURLToPath(new URL('../icon.svg', import.meta.url))
@@ -302,6 +330,16 @@ async function dispatchBatch(ctx, registry, body) {
 }
 
 async function handle(ctx, { registry, streams, base }, req, res) {
+  const crossSite = crossSiteReason(req.headers)
+  if (crossSite) {
+    sendJson(res, 403, { ok: false, error: `跨站请求已拒绝（${crossSite}）。` })
+    return
+  }
+  if (WRITE_METHODS.has(req.method) && req.headers[WRITE_HEADER] !== '1') {
+    sendJson(res, 403, { ok: false, error: `写操作需要请求头 ${WRITE_HEADER}。` })
+    return
+  }
+
   const url = new URL(req.url ?? '/', 'http://127.0.0.1')
   const route = url.pathname.slice(base.length)
   const sessionId = url.searchParams.get('sessionId') ?? undefined

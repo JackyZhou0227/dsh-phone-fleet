@@ -1032,7 +1032,7 @@ window.__ModuleLoader__.load({
           async (path, body) => {
             const response = await fetch(`${base}${path}`, {
               method: 'POST',
-              headers: { 'content-type': 'application/json' },
+              headers: { 'content-type': 'application/json', 'x-dsh-mobile': '1' },
               body: JSON.stringify(body),
             })
             const data = await response.json()

@@ -11,6 +11,7 @@ import assert from 'node:assert/strict'
 import { AndroidAdapter, UiDumpError, classifyDumpFailure, compactUiTree, parseUiNodes } from '../host/adapters/android.js'
 import { matchNodes, scrollGeometry, verifyAfter } from '../host/tools.js'
 import { cropPng, decodePng, encodePng } from '../host/png.js'
+import { crossSiteReason } from '../host/routes.js'
 
 const XML = (bounds = '[0,0][1080,2310]') =>
   `<hierarchy rotation="0"><node class="android.widget.FrameLayout" bounds="${bounds}">` +
@@ -623,6 +624,22 @@ function fakeAdapter(handlerOrOptions, config = {}) {
   assert.equal(cropped.width, 1080)
   assert.equal(cropped.height, 2090)
   console.log('ok 同帧抓树 + 抓图')
+}
+
+// ---- 跨站防线：浏览器元数据判定 ----
+{
+  assert.equal(crossSiteReason({ 'sec-fetch-site': 'same-origin' }), null)
+  assert.equal(crossSiteReason({ 'sec-fetch-site': 'none' }), null)
+  assert.match(crossSiteReason({ 'sec-fetch-site': 'cross-site' }), /cross-site/)
+  // 同站不同端口（本地别的 dev server）也按跨站处理
+  assert.match(crossSiteReason({ 'sec-fetch-site': 'same-site' }), /same-site/)
+  // 不是浏览器：没有这些头就放行（curl / 脚本 / 断言本身）
+  assert.equal(crossSiteReason({}), null)
+  // 老浏览器没有 Sec-Fetch-Site：退回对比 Origin 与 Host
+  assert.equal(crossSiteReason({ origin: 'http://127.0.0.1:3006', host: '127.0.0.1:3006' }), null)
+  assert.match(crossSiteReason({ origin: 'https://evil.example', host: '127.0.0.1:3006' }), /origin=/)
+  assert.match(crossSiteReason({ origin: 'not a url', host: '127.0.0.1:3006' }), /无法解析/)
+  console.log('ok 跨站防线')
 }
 
 console.log('全部通过')
