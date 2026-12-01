@@ -38,8 +38,6 @@ window.__ModuleLoader__.load({
       'batch.running': '下发中…',
       'batch.empty': '至少选一台设备。',
       'batch.promptEmpty': '任务内容不能为空。',
-      'batch.result': '结果',
-      'batch.open': '打开',
       'batch.failed': '失败',
       'batch.goalFailed': '目标未创建',
       'batch.pick': '设备',
@@ -107,8 +105,6 @@ window.__ModuleLoader__.load({
       'batch.running': 'Dispatching…',
       'batch.empty': 'Select at least one device.',
       'batch.promptEmpty': 'The prompt is empty.',
-      'batch.result': 'Results',
-      'batch.open': 'Open',
       'batch.failed': 'failed',
       'batch.goalFailed': 'goal not created',
       'batch.pick': 'Devices',
@@ -214,7 +210,6 @@ window.__ModuleLoader__.load({
 .dmc-h2Title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dmc-listWrap{display:flex;flex-direction:column;gap:8px;min-width:0}
 .dmc-form{display:flex;flex-direction:column;gap:7px}
-.dmc-results{display:flex;flex-direction:column;gap:4px}
 /* 下发区照抄宿主 composer 的形态：一张圆角卡，文本区在上、可选芯片和发送键在下。 */
 .dmc-composer{display:flex;flex-direction:column;gap:4px;padding:9px 9px 7px 12px;border:.5px solid var(--dsw-alias-border-l2);border-radius:14px;background:var(--dsw-alias-bg-layer-1)}
 .dmc-composer:focus-within{border-color:var(--dsw-alias-border-l2);border-color:color-mix(in srgb,var(--dmc-accent) 40%,var(--dsw-alias-border-l2))}
@@ -884,7 +879,6 @@ window.__ModuleLoader__.load({
         const [selected, setSelected] = useState([])
         const [prompt, setPrompt] = useState('')
         const [dispatching, setDispatching] = useState(false)
-        const [results, setResults] = useState([])
         const [retryKey, setRetryKey] = useState(0)
         const [paneWidth, setPaneWidth] = useState(readPaneWidth)
         const [dragging, setDragging] = useState(false)
@@ -1187,7 +1181,16 @@ window.__ModuleLoader__.load({
               ...(provider && modelId ? { model: { provider, model: modelId } } : {}),
               ...(goalMode && options?.goal ? { goal: true } : {}),
             })
-            setResults(data.results ?? [])
+            // 结果面板去掉了：下发成没成只看失败，成功的设备不用再列一遍。
+            // 目标模式没建起来也算失败——那台设备其实没在按目标跑。
+            const problems = (data.results ?? []).flatMap((item) =>
+              item.ok
+                ? item.goalError
+                  ? [`${item.deviceId} · ${t('batch.goalFailed')}: ${item.goalError}`]
+                  : []
+                : [`${item.deviceId} · ${t('batch.failed')}: ${item.error}`],
+            )
+            if (problems.length > 0) setError(problems.join('；'))
             await refresh()
           } catch (cause) {
             setError(cause?.message ?? String(cause))
@@ -1566,45 +1569,7 @@ window.__ModuleLoader__.load({
                     t('batch.plan').replace('{count}', String(selected.length)),
                   )
                 : null,
-              results.length > 0
-                ? h(
-                    'div',
-                    { className: 'dmc-results' },
-                    h('div', { className: 'dmc-sub' }, t('batch.result')),
-                    results.map((item) =>
-                      h(
-                        'div',
-                        { key: item.deviceId, className: 'dmc-row' },
-                        h(
-                          'div',
-                          { className: 'dmc-col' },
-                          h('div', { className: 'dmc-name' }, item.deviceId),
-                          h(
-                            'div',
-                            { className: 'dmc-sub' },
-                            item.ok
-                              ? [item.sessionId, item.goalError ? `${t('batch.goalFailed')}: ${item.goalError}` : '']
-                                  .filter(Boolean)
-                                  .join(' · ')
-                              : `${t('batch.failed')}: ${item.error}`,
-                          ),
-                        ),
-                        item.ok
-                          ? h(
-                              'button',
-                              {
-                                type: 'button',
-                                className: 'dmc-btn',
-                                onClick: () => ctx.uiWorkspace.openSession(item.sessionId),
-                              },
-                              t('batch.open'),
-                            )
-                          : null,
-                      ),
-                    ),
-                  )
-                : null,
-            ),
+              ),
           ),
         )
         return h('div', { className: 'dmc-host' }, shell)

@@ -289,7 +289,7 @@ assert.match(
 
 // 目标模式开关：宿主有 goals 服务时出现在芯片栏，点一下进入选中态。
 hookStates = [
-  null, '', { phase: 'waiting' }, [], '', false, [], 0, 280, false,
+  null, '', { phase: 'waiting' }, [], '', false, 0, 280, false,
   { goal: true }, '', '', '', false, [{ workspaceId: 'w', title: 'W' }], '', false,
 ]
 hookCursor = 0
@@ -308,8 +308,8 @@ const goalOnToggle = byClass(goalOnTree, 'dmc-chipToggle')[0]
 assert.equal(goalOnToggle.props['aria-pressed'], 'true')
 assert.match(goalOnToggle.props.className, /\bon\b/)
 // 宿主没有 goals 服务时（options.goal 为假）不显示这个开关。
-hookStates[10] = {}
-hookStates[14] = false
+hookStates[9] = {}
+hookStates[13] = false
 hookCursor = 0
 assert.equal(byClass(body.component({ sessionId: 'session-1' }), 'dmc-chipToggle').length, 0)
 console.log('ok 目标模式开关：仅在可用时显示，可切换')
